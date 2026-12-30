@@ -1,0 +1,15 @@
+.mco/
+.mypy_cache/
+.pytest_cache/
+.python/
+.ruff_cache/
+.venv/
+.venvs/
+__pycache__/
+*.py[cod]
+PLAN.md
+DESIGN.md
+build/
+dist/
+results/
+docs/
