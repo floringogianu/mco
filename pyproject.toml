@@ -2,11 +2,22 @@
 name = "mco"
 version = "0.1.0"
 description = "Run experiment grids on shared filesystems"
+readme = "README.md"
 requires-python = ">=3.12"
 dependencies = ["pyyaml>=6.0"]
 
 [project.scripts]
 mco = "mco.cli:main"
+
+[tool.commitizen]
+name = "cz_conventional_commits"
+version_provider = "uv"
+version_files = ["src/mco/__init__.py:__version__"]
+tag_format = "v$version"
+major_version_zero = true
+update_changelog_on_bump = true
+check_consistency = true
+bump_message = "chore(release): v$new_version"
 
 [build-system]
 requires = ["hatchling"]

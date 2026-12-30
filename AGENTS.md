@@ -33,10 +33,56 @@
   it at a function boundary.
 - The line counts in this plan are estimates. Commits 03, 04, 07 and 11 are based
   on a working prototype, and the others are guesses.
-- The subject says what the program can do now: `Stage experiments`, not
-  `Add stage.py`. The body says why, and mentions rejected alternatives.
+- Use Conventional Commits: `feat:` selects MINOR and `fix:` selects PATCH.
+  `!` or a `BREAKING CHANGE` footer selects MINOR during 0.x and MAJOR after
+  1.0. Other types do not cause a release.
+- The subject says what the program can do now: `feat: stage experiments`, not
+  `feat: add stage.py`. The body says why, and mentions rejected alternatives.
 - Each commit passes `uvx ruff check`, `uvx ruff format --check` and
   `uvx pyright`. These tools run through `uvx` and are not dependencies.
+
+### Releases
+
+Start on `main` with no staged or tracked changes in either worktree. Fetch
+both remotes; `main` and `dev` must match their upstreams. Never discard user
+changes. Stop on any failed gate before tagging or publishing.
+
+From `mco`, merge and test the exact candidate, then record the tested `dev`:
+
+```bash
+git fetch github
+git -C ../mco-dev fetch codeberg
+git -C ../mco-dev merge main
+(cd ../mco-dev && uv run --project ../mco --with pytest pytest -q tests)
+git -C ../mco-dev push codeberg dev
+```
+
+Never mirror or fetch the private tests into release CI. Review the bump, then
+publish both refs with the maintainer's credentials:
+
+```bash
+uvx --from commitizen==4.21.3 cz bump --yes --annotated-tag
+VERSION=$(uvx --from commitizen==4.21.3 cz version -p)
+git push --atomic github main "v$VERSION"
+```
+
+`cz bump` reads commits since the last tag, updates `pyproject.toml`, `uv.lock`
+and `src/mco/__init__.py`, writes `CHANGELOG.md`, and creates the release commit
+and tag. If there is nothing to release, stop instead of pushing the old tag.
+
+A tag push starts, rather than completes, a release: wait for the Release
+workflow and verify that the GitHub Release contains the wheel and sdist. Then
+merge `main` into `dev` and push `dev` to Codeberg. Never delete, move or
+force-push a published tag; fix failures on `main` and release the next version
+through the same gate.
+
+For the initial release only, after the release tooling is committed and the
+suite passes, establish the baseline before the first `cz bump`:
+
+```bash
+git tag -a v0.1.0 -m "v0.1.0"
+git push --atomic github main v0.1.0
+```
 
 ### Branches
 
