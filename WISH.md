@@ -10,6 +10,8 @@ Queue of features and fixes:
 
 ## todo
 
+- [ ] option for `nvidia-cuda-mps-control -d`
+- [ ] option for `OMP_NUM_THREADS`; possible other flags too
 
 ## design
 
