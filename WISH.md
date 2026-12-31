@@ -10,12 +10,12 @@ Queue of features and fixes:
 
 ## todo
 
-- [ ] create (and keep updated?) a SKILL that ships with `mco`
 
 ## design
 
 ## done
 
+- [x] create (and keep updated?) a SKILL that ships with `mco`
 - [x] we need some color in our lives
 - [x] remove `Cleaning` from all (human?) ouputs.
 - [x] `Failed`, `Aborted` and `Done` should not be displayed while their value
