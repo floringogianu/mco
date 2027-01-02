@@ -1,3 +1,9 @@
+## v0.2.1 (2027-01-02)
+
+### Fix
+
+- preserve run artifacts during concurrent extension
+
 ## v0.2.0 (2026-12-31)
 
 ### Feat
