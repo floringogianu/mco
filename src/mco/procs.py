@@ -7,9 +7,12 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+import yaml
+
 from mco import snapshot, store
 from mco.cfg import load_yaml
 from mco.model import Exit, Finished, RunId
+from mco.report import Refused
 
 
 @dataclass(frozen=True, slots=True)
@@ -239,15 +242,27 @@ def command(out: Path) -> tuple[list[str], dict[str, str]]:
     return arguments, environment
 
 
+LaunchErrors = (
+    OSError,
+    ValueError,
+    TypeError,
+    KeyError,
+    subprocess.SubprocessError,
+    yaml.YAMLError,
+    Refused,
+)
+
+
 def launch(out: Path, claim: int, gpu: int | None, hub: str) -> Proc | Finished:
-    arguments, environment = command(out)
-    environment |= {
-        "CUDA_VISIBLE_DEVICES": "" if gpu is None else str(gpu),
-        "MCO_HUB": hub,
-        "MCO_EXPERIMENT": str(out.parent.parent),
-        "MCO_RUN": str(out),
-    }
+    proc: Proc | None = None
     try:
+        arguments, environment = command(out)
+        environment |= {
+            "CUDA_VISIBLE_DEVICES": "" if gpu is None else str(gpu),
+            "MCO_HUB": hub,
+            "MCO_EXPERIMENT": str(out.parent.parent),
+            "MCO_RUN": str(out),
+        }
         with (out / "out").open("wb") as stdout, (out / "err").open("wb") as stderr:
             popen = subprocess.Popen(
                 arguments,
@@ -258,14 +273,27 @@ def launch(out: Path, claim: int, gpu: int | None, hub: str) -> Proc | Finished:
                 stderr=stderr,
                 start_new_session=True,
             )
-    except OSError as error:
-        return Finished(run_id(out), claim, "FAILED", Exit(error=str(error)))
-    proc = Proc(popen, claim, gpu, out)
-    try:
+            proc = Proc(popen, claim, gpu, out)
         remember(proc, hub)
-    except OSError as error:
-        kill_run(proc, signal.SIGKILL)
+    except LaunchErrors as error:
+        if proc is not None:
+            try:
+                kill_run(proc, signal.SIGKILL)
+            except LaunchErrors as cleanup_error:
+                # The child may be alive; retain its ownership handle.
+                print(
+                    f"hub {hub}: {error}; cleanup failed: {cleanup_error}",
+                    flush=True,
+                )
+                return proc
         return Finished(run_id(out), claim, "FAILED", Exit(error=str(error)))
+    except BaseException:
+        if proc is not None:
+            try:
+                kill_run(proc, signal.SIGKILL)
+            except LaunchErrors as cleanup_error:
+                print(f"hub {hub}: cleanup failed: {cleanup_error}", flush=True)
+        raise
     return proc
 
 
