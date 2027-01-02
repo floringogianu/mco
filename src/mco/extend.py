@@ -255,40 +255,52 @@ def result(plan: ExtendPlan) -> dict[str, Any]:
 
 
 def apply(plan: ExtendPlan) -> None:
+    with store.administer(path(plan)):
+        _apply(plan)
+
+
+def _apply(plan: ExtendPlan) -> None:
     target = path(plan)
-    with store.administer(target):
-        if plan.new_source:
-            snapshot.take(plan.source, target / "src" / plan.source.id)
-        if plan.new_env:
-            envs.provide(plan.env, plan.source, plan.options)
-        used = {run.trial for run in plan.addition.runs}
-        all_trials = {**plan.original.trials, **plan.addition.trials}
-        environments = {
-            trial.env: plan.root / ".venvs" / trial.env
-            for name, trial in all_trials.items()
-            if name in used
-        }
-        stage.materialize(target, plan.addition, environments)
-        event = Event(
-            plan.at,
-            0,
-            "extend",
-            {"source": plan.source.id, "env": plan.env.id},
-        )
-        store.transact(target, lambda state: (add(state, plan.addition, event), None))
+    event = Event(
+        plan.at,
+        0,
+        "extend",
+        {"source": plan.source.id, "env": plan.env.id},
+    )
+    # Reject a stale plan before it can replace any artifacts.
+    add(store.read(target), plan.addition, event)
+    if plan.new_source:
+        snapshot.take(plan.source, target / "src" / plan.source.id)
+    if plan.new_env:
+        envs.provide(plan.env, plan.source, plan.options)
+    used = {run.trial for run in plan.addition.runs}
+    all_trials = {**plan.original.trials, **plan.addition.trials}
+    environments = {
+        trial.env: plan.root / ".venvs" / trial.env
+        for name, trial in all_trials.items()
+        if name in used
+    }
+    stage.materialize(target, plan.addition, environments)
+    store.transact(target, lambda state: (add(state, plan.addition, event), None))
 
 
 def run(args: argparse.Namespace) -> Report:
-    current = plan(args)
-    changed = bool(current.addition.trials or current.addition.runs)
-    changed |= current.addition.runs_per_trial != current.original.runs_per_trial
-    if args.do and changed:
-        apply(current)
-    outcome = "unchanged" if not changed else "applied" if args.do else "planned"
-    next = ()
-    if args.do and changed and not current.original.hubs:
-        next = (f"mco go {current.experiment} --path {current.root} --do",)
-    return Report("extend", outcome, result(current), current.warnings, next=next)
+    ref = parse_ref(args.target)
+    target = experiment(args.path.resolve(), ref)
+    if not store.state_path(target).is_file():
+        # Locking must not create .mco/ for a nonexistent experiment.
+        store.read(target)
+    with store.administer(target):
+        current = plan(args)
+        changed = bool(current.addition.trials or current.addition.runs)
+        changed |= current.addition.runs_per_trial != current.original.runs_per_trial
+        if args.do and changed:
+            _apply(current)
+        outcome = "unchanged" if not changed else "applied" if args.do else "planned"
+        next = ()
+        if args.do and changed and not current.original.hubs:
+            next = (f"mco go {current.experiment} --path {current.root} --do",)
+        return Report("extend", outcome, result(current), current.warnings, next=next)
 
 
 def show(data: Mapping[str, Any], outcome: str, paint, tty: bool) -> str:
