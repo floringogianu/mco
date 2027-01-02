@@ -1,3 +1,9 @@
+## v0.2.2 (2027-01-02)
+
+### Fix
+
+- preserve launched process ownership
+
 ## v0.2.1 (2027-01-02)
 
 ### Fix
